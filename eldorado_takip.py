@@ -38,6 +38,8 @@ KONTROL_ARALIGI_DK = 30
 URUNLER = [
     {
         "isim": "Final Moon Fang",
+        "yesil_tl": 3.0,    # fiyat bu TL'ye veya altina inerse yesil
+        "kirmizi_tl": 5.0,  # fiyat bu TL'ye veya ustune cikarsa kirmizi
         "arama": "Fang",
         "icerir": ["fang"],
         "haric": ["bundle", "gear", "skin"],
@@ -45,6 +47,8 @@ URUNLER = [
     },
     {
         "isim": "Number One Hero",
+        "yesil_tl": 6.0,
+        "kirmizi_tl": 10.0,
         "arama": "Number One",
         "icerir": ["number one"],
         "haric": ["bundle", "gear", "skin"],
@@ -52,6 +56,8 @@ URUNLER = [
     },
     {
         "isim": "Crimson Lioness",
+        "yesil_tl": 3.0,
+        "kirmizi_tl": 5.0,
         "arama": "Crimson",
         "icerir": ["crimson"],
         "haric": ["bundle", "gear", "skin"],
@@ -211,25 +217,20 @@ def discord_embed(baslik, aciklama, renk, url=None, alanlar=None):
     r.raise_for_status()
 
 
-# Bir degisim "belirgin" sayilmak icin hem yuzde hem TL esigini gecmeli.
-# Altindakiler gri ve "kucuk degisim" olarak gelir.
-ESIK_YUZDE = 10.0
-ESIK_TL = 1.0
-
-
 def degisim_bildir(urun, eski, il):
     yeni = il["fiyat"]
     fark = yeni - eski
     yuzde = fark / eski * 100 if eski else 0
     dustu = fark < 0
-    fark_tl = abs(fark) * KUR if KUR else abs(fark) * 50
-    belirgin = abs(yuzde) >= ESIK_YUZDE and fark_tl >= ESIK_TL
-    if not belirgin:
-        baslik, renk = "➖ Küçük değişim: ", 0x95A5A6
-    elif dustu:
+    yeni_tl = yeni * KUR if KUR else None
+    yesil = urun.get("yesil_tl")
+    kirmizi = urun.get("kirmizi_tl")
+    if yeni_tl is not None and yesil is not None and yeni_tl <= yesil:
         baslik, renk = "📉 Fiyat düştü: ", 0x2ECC71
-    else:
+    elif yeni_tl is not None and kirmizi is not None and yeni_tl >= kirmizi:
         baslik, renk = "📈 Fiyat arttı: ", 0xE74C3C
+    else:
+        baslik, renk = "➖ Küçük değişim: ", 0x95A5A6
     discord_embed(
         baslik + urun["isim"],
         il["baslik"],
