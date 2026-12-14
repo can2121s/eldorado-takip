@@ -44,6 +44,7 @@ URUNLER = [
         "icerir": ["fang"],
         "haric": ["bundle", "gear", "skin"],
         "hedef": None,
+        "hedef_tl": 3.0,
     },
     {
         "isim": "Number One Hero",
@@ -53,6 +54,7 @@ URUNLER = [
         "icerir": ["number one"],
         "haric": ["bundle", "gear", "skin"],
         "hedef": None,
+        "hedef_tl": 3.0,
     },
     {
         "isim": "Crimson Lioness",
@@ -62,6 +64,7 @@ URUNLER = [
         "icerir": ["crimson"],
         "haric": ["bundle", "gear", "skin"],
         "hedef": None,
+        "hedef_tl": 3.0,
     },
 ]
 
@@ -202,7 +205,7 @@ def tl_fark(fark: float) -> str:
 
 
 
-def discord_embed(baslik, aciklama, renk, url=None, alanlar=None):
+def discord_embed(baslik, aciklama, renk, url=None, alanlar=None, icerik=None):
     e = {
         "title": baslik,
         "description": aciklama,
@@ -213,7 +216,11 @@ def discord_embed(baslik, aciklama, renk, url=None, alanlar=None):
         e["url"] = url
     if alanlar:
         e["fields"] = alanlar
-    r = requests.post(DISCORD_WEBHOOK_URL, json={"embeds": [e]}, timeout=20)
+    govde = {"embeds": [e]}
+    if icerik:
+        govde["content"] = icerik
+        govde["allowed_mentions"] = {"parse": ["users", "everyone"]}
+    r = requests.post(DISCORD_WEBHOOK_URL, json=govde, timeout=20)
     r.raise_for_status()
 
 
@@ -279,13 +286,17 @@ def kontrol(durum: dict):
             else:
                 degisim_bildir(urun, eski, il)  # her kontrolde gonderir; renk degisime gore
 
-            hedef = urun.get("hedef")
-            if hedef and il["fiyat"] <= hedef and (eski is None or eski > hedef):
+            hedef_tl = urun.get("hedef_tl")
+            fiyat_tl = il["fiyat"] * KUR
+            if hedef_tl and fiyat_tl <= hedef_tl:
+                kid = os.environ.get("DISCORD_KULLANICI_ID", "").strip()
+                etiket = f"<@{kid}>" if kid else "@everyone"
                 discord_embed(
                     f"🎯 HEDEF FİYAT: {anahtar}",
-                    f"{il['baslik']}\n{tl(il['fiyat'])} (hedef: {tl(hedef)})",
+                    f"{il['baslik']}\nŞu an {tl(il['fiyat'])} (hedef: {hedef_tl:.2f} TL ve altı)",
                     0xF1C40F,
                     url=il["link"],
+                    icerik=f"{etiket} 🎯 {anahtar} hedefe düştü! Linke bas, satın al.",
                 )
         except requests.RequestException as e:
             print(f"[HATA] Discord gönderilemedi: {e}")
