@@ -1,17 +1,18 @@
 name: Eldorado takip
 
 on:
-  schedule:
-    - cron: "*/30 * * * *"
   workflow_dispatch:
     inputs:
       yenile:
         description: "1 = canli mesajlari silip en alta yeniden at"
         required: false
         default: ""
+  schedule:
+    - cron: "*/30 * * * *"
 
 permissions:
   contents: write
+  actions: write
 
 concurrency:
   group: takip
@@ -20,9 +21,12 @@ concurrency:
 jobs:
   kontrol:
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 55
     steps:
+      # Her zaman en guncel kod ve durum (gecikmeli baslayan calisma eski mesaj id'si okumasin)
       - uses: actions/checkout@v4
+        with:
+          ref: main
 
       - uses: actions/setup-python@v5
         with:
@@ -32,13 +36,14 @@ jobs:
         run: pip install requests beautifulsoup4
 
       - name: Fiyatlari kontrol et
+        id: kontrol
         run: python eldorado_takip.py
         env:
           DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
           DISCORD_KULLANICI_ID: ${{ secrets.DISCORD_KULLANICI_ID }}
           DISCORD_WEBHOOK_RAPOR: ${{ secrets.DISCORD_WEBHOOK_RAPOR }}
-          CANLI_DK: "34"
           MESAJLARI_YENILE: ${{ inputs.yenile }}
+          CANLI_DK: "42"
           KONTROL_SN: "120"
           PYTHONUNBUFFERED: "1"
 
@@ -55,3 +60,12 @@ jobs:
               sleep 3
             done
           fi
+
+      # Zincir: bu calisma biterken bir sonrakini baslatir, takip hic durmaz
+      - name: Sonraki calismayi baslat
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [ "${{ steps.kontrol.outcome }}" != "success" ]; then sleep 60; fi
+          gh workflow run main.yml --ref main || gh api -X POST repos/${{ github.repository }}/actions/workflows/main.yml/dispatches -f ref=main
