@@ -383,8 +383,20 @@ def repo_kaydet(mesaj="durum"):
 _TEMIZLIK_YAPILDI = False
 
 
+def mesaj_sil(mid) -> bool:
+    """Mesaji hangi webhook attiysa onunla siler (ana veya gecmis). Silindiyse True."""
+    for wh in dict.fromkeys(u for u in (DISCORD_WEBHOOK_URL, RAPOR_WEBHOOK) if u):
+        try:
+            r = _istek("DELETE", f"{wh}/messages/{mid}")
+        except requests.RequestException:
+            continue
+        if r.status_code == 204:
+            return True
+    return False
+
+
 def eski_mesajlari_sil(durum: dict):
-    """Calisma basinda bir kez: guncellenmeyen (yetim) canli mesajlari kanaldan siler."""
+    """Calisma basinda bir kez: guncellenmeyen (yetim) canli mesajlari kanallardan siler."""
     global _TEMIZLIK_YAPILDI
     if _TEMIZLIK_YAPILDI:
         return
@@ -393,26 +405,11 @@ def eski_mesajlari_sil(durum: dict):
         durum["_mesaj"] = {}  # hepsini sil, gerekirse yeniden acilir
     aktif = set(durum["_mesaj"].values())
     tum = list(dict.fromkeys(durum.get("_tum_mesajlar", []) + ESKI_MESAJLAR + list(aktif)))
-    kalan = []
     for mid in tum:
-        if not mid:
-            continue
-        if mid in aktif:
-            kalan.append(mid)
-            continue
-        if mid in durum.get("_silinen", []):
-            continue
-        try:
-            r = _istek("DELETE", f"{DISCORD_WEBHOOK_URL}/messages/{mid}")
-            print(f"[TEMIZLIK] eski mesaj {mid} -> HTTP {r.status_code}")
-            if r.status_code in (204, 404):
-                durum.setdefault("_silinen", []).append(mid)
-            else:
-                kalan.append(mid)
-        except requests.RequestException:
-            kalan.append(mid)
-    durum["_tum_mesajlar"] = kalan
-    durum["_silinen"] = durum.get("_silinen", [])[-50:]
+        if mid and mid not in aktif:
+            print(f"[TEMIZLIK] eski mesaj {mid}: {'silindi' if mesaj_sil(mid) else 'zaten yok'}")
+    durum["_tum_mesajlar"] = [m for m in tum if m in aktif]
+    durum.pop("_silinen", None)
 
 
 def unit_kontrol(durum: dict, urun: dict):
@@ -455,8 +452,10 @@ def unit_kontrol(durum: dict, urun: dict):
         if mid and mid != once_id:
             durum["_mesaj"][a] = mid
             tum = durum.setdefault("_tum_mesajlar", [])
-            if once_id in tum:
-                tum.remove(once_id)  # Discord'da artik yok
+            if once_id:
+                mesaj_sil(once_id)  # baska kanalda kalmis olabilir
+                if once_id in tum:
+                    tum.remove(once_id)
             if mid not in tum:
                 tum.append(mid)
             durum_yaz(durum)
