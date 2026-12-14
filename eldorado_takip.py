@@ -276,7 +276,7 @@ def slot_adi():
 
 def kontrol(durum: dict):
     kur_al()
-    for k in ("_mesaj", "_onceki", "_degisim", "_rapor_fiyat", "_rapor_slot"):
+    for k in ("_mesaj", "_onceki", "_degisim", "_degisim_ts", "_rapor_fiyat", "_rapor_slot"):
         durum.setdefault(k, {})
     slot = slot_adi()
     if os.environ.get("MESAJLARI_YENILE") == "1" and not durum.get("_yenilendi_bu_calisma"):
@@ -305,6 +305,7 @@ def kontrol(durum: dict):
         if degisti:
             durum["_onceki"][a] = eski
             durum["_degisim"][a] = simdi().strftime("%H:%M")
+            durum["_degisim_ts"][a] = time.time()
         onceki = durum["_onceki"].get(a)
 
         try:
@@ -316,10 +317,14 @@ def kontrol(durum: dict):
                 fark = yeni - onceki
                 baslik, renk = baslik_renk(fark)
                 yuzde = fark / onceki * 100 if onceki else 0
+                ts = durum["_degisim_ts"].get(a)
+                if not ts or time.time() - ts > 1800:
+                    # son degisim 30 dk'dan eski: bar gri, "sabit" yaz (eski degisim yanlis "arttı" gostermesin)
+                    baslik, renk = "➖ Fiyat sabit: ", 0x95A5A6
                 alanlar = [
-                    {"name": "Önceki", "value": tl(onceki), "inline": True},
-                    {"name": "Güncel", "value": tl(yeni), "inline": True},
-                    {"name": "Değişim", "value": f"{tl_fark(fark)} ({yuzde:+.1f}%)", "inline": True},
+                    {"name": "Önceki fiyat", "value": tl(onceki), "inline": True},
+                    {"name": "Güncel fiyat", "value": tl(yeni), "inline": True},
+                    {"name": "Son değişimin farkı", "value": f"{tl_fark(fark)} ({yuzde:+.1f}%)", "inline": True},
                 ]
             alanlar.append({"name": "Son değişim", "value": durum["_degisim"].get(a, "-"), "inline": True})
             alanlar.append({"name": "Son kontrol", "value": simdi().strftime("%H:%M"), "inline": True})
