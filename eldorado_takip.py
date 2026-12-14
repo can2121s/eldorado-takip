@@ -231,10 +231,12 @@ def webhook_gonder(webhook, embed, icerik=None, mesaj_id=None):
         govde["allowed_mentions"] = {"parse": ["users", "everyone"]}
     if mesaj_id:
         r = requests.patch(f"{webhook}/messages/{mesaj_id}", json=govde, timeout=20)
+        print(f"[DISCORD] mesaj {mesaj_id} guncelleme -> HTTP {r.status_code}")
         if r.status_code != 404:
             r.raise_for_status()
             return mesaj_id
     r = requests.post(webhook, params={"wait": "true"}, json=govde, timeout=20)
+    print(f"[DISCORD] yeni mesaj -> HTTP {r.status_code}")
     r.raise_for_status()
     try:
         return r.json().get("id")
