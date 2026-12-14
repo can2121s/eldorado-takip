@@ -257,7 +257,7 @@ def durum_yukle() -> dict:
     return {}
 
 
-def kontrol(durum: dict):
+def kontrol(durum: dict, sadece_degisim: bool = False):
     kur_al()
     for urun in URUNLER:
         try:
@@ -284,11 +284,13 @@ def kontrol(durum: dict):
                     alanlar=[{"name": "En ucuz", "value": tl(il["fiyat"]), "inline": True}],
                 )
             else:
-                degisim_bildir(urun, eski, il)  # her kontrolde gonderir; renk degisime gore
+                degisti = round(il["fiyat"] - eski, 4) != 0
+                if degisti or not sadece_degisim:
+                    degisim_bildir(urun, eski, il)  # renk degisime gore
 
             hedef_tl = urun.get("hedef_tl")
             fiyat_tl = il["fiyat"] * KUR
-            if hedef_tl and fiyat_tl <= hedef_tl:
+            if hedef_tl and fiyat_tl <= hedef_tl and (not sadece_degisim or eski is None or round(il["fiyat"] - eski, 4) != 0):
                 kid = os.environ.get("DISCORD_KULLANICI_ID", "").strip()
                 etiket = f"<@{kid}>" if kid else "@everyone"
                 discord_embed(
@@ -311,7 +313,18 @@ def main():
         raise SystemExit("Önce DISCORD_WEBHOOK_URL ayarını doldur.")
     durum = durum_yukle()
     if os.environ.get("GITHUB_ACTIONS"):
-        kontrol(durum)  # bulutta tek sefer çalışır, zamanlamayı GitHub yapar
+        canli_dk = int(os.environ.get("CANLI_DK", "0") or 0)
+        if canli_dk > 0:
+            # canli mod: sure boyunca sik kontrol, sadece degisince mesaj
+            bitis = time.time() + canli_dk * 60
+            aralik = int(os.environ.get("KONTROL_SN", "120") or 120)
+            while True:
+                kontrol(durum, sadece_degisim=True)
+                if time.time() + aralik >= bitis:
+                    break
+                time.sleep(aralik)
+        else:
+            kontrol(durum)
         return
     print("Eldorado takibi başladı. Durdurmak için Ctrl+C.")
     while True:

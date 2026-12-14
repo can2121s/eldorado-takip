@@ -8,9 +8,14 @@ on:
 permissions:
   contents: write
 
+concurrency:
+  group: takip
+  cancel-in-progress: false
+
 jobs:
   kontrol:
     runs-on: ubuntu-latest
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
 
@@ -26,6 +31,8 @@ jobs:
         env:
           DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
           DISCORD_KULLANICI_ID: ${{ secrets.DISCORD_KULLANICI_ID }}
+          CANLI_DK: "34"
+          KONTROL_SN: "120"
 
       - name: Durumu kaydet
         run: |
