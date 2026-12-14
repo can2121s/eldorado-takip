@@ -279,7 +279,7 @@ CANLI = int(os.environ.get("CANLI_DK", "0") or 0) > 0
 
 def kontrol(durum: dict):
     kur_al()
-    for k in ("_mesaj", "_onceki", "_degisim", "_degisim_ts", "_rapor_fiyat", "_rapor_slot"):
+    for k in ("_mesaj", "_onceki", "_degisim", "_degisim_ts", "_baz", "_baz_slot", "_rapor_fiyat", "_rapor_slot"):
         durum.setdefault(k, {})
     slot = slot_adi()
     if not CANLI and durum["_mesaj"]:
@@ -317,27 +317,21 @@ def kontrol(durum: dict):
             durum["_degisim"][a] = simdi().strftime("%H:%M")
             durum["_degisim_ts"][a] = time.time()
         onceki = durum["_onceki"].get(a)
+        if durum["_baz_slot"].get(a) != slot:
+            durum["_baz"][a] = eski if eski is not None else yeni
+            durum["_baz_slot"][a] = slot
 
         try:
-            # 1) Canli kanal: tek mesaj, her kontrolde guncellenir
-            if not CANLI:
-                pass
-            elif onceki is None:
-                baslik, renk = "🔔 Güncel: ", 0x3498DB
-                alanlar = [{"name": "Güncel fiyat", "value": tl(yeni), "inline": True}]
-            else:
-                fark = yeni - onceki
-                baslik, renk = baslik_renk(fark)
-                yuzde = fark / onceki * 100 if onceki else 0
-                ts = durum["_degisim_ts"].get(a)
-                if not ts or time.time() - ts > 1800:
-                    # son degisim 30 dk'dan eski: bar gri, "sabit" yaz (eski degisim yanlis "arttı" gostermesin)
-                    baslik, renk = "➖ Fiyat sabit: ", 0x95A5A6
-                alanlar = [
-                    {"name": "Önceki fiyat", "value": tl(onceki), "inline": True},
-                    {"name": "Güncel fiyat", "value": tl(yeni), "inline": True},
-                    {"name": "Son değişimin farkı", "value": f"{tl_fark(fark)} ({yuzde:+.1f}%)", "inline": True},
-                ]
+            # 1) Canli kanal: renk, yarim saat basindaki fiyata gore (artti=kirmizi, sabit=gri, dustu=yesil)
+            baz = durum["_baz"].get(a, yeni)
+            fark = yeni - baz
+            baslik, renk = baslik_renk(fark)
+            yuzde = fark / baz * 100 if baz else 0
+            alanlar = [
+                {"name": f"{slot[-5:]} fiyatı", "value": tl(baz), "inline": True},
+                {"name": "Güncel fiyat", "value": tl(yeni), "inline": True},
+                {"name": "Değişim", "value": f"{tl_fark(fark)} ({yuzde:+.1f}%)", "inline": True},
+            ]
             if CANLI:
                 alanlar.append({"name": "Son değişim", "value": durum["_degisim"].get(a, "-"), "inline": True})
                 alanlar.append({"name": "Son kontrol", "value": simdi().strftime("%H:%M"), "inline": True})
