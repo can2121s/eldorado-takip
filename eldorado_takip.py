@@ -168,6 +168,33 @@ def en_ucuz(urun: dict) -> dict | None:
 
 # ---------------- DISCORD ----------------
 
+KUR = None  # 1 USD = ? TRY (her calistirmada canli cekilir)
+
+
+def kur_al():
+    global KUR
+    for url, yol in (
+        ("https://open.er-api.com/v6/latest/USD", lambda d: d["rates"]["TRY"]),
+        ("https://api.frankfurter.app/latest?from=USD&to=TRY", lambda d: d["rates"]["TRY"]),
+    ):
+        try:
+            KUR = float(yol(requests.get(url, timeout=15).json()))
+            print(f"[KUR] 1 USD = {KUR:.2f} TL")
+            return
+        except Exception as e:
+            print("[KUR] alinamadi:", repr(e)[:120])
+    KUR = None
+
+
+def tl(usd: float) -> str:
+    return f"{usd * KUR:,.2f} TL (${usd:.2f})" if KUR else f"${usd:.2f}"
+
+
+def tl_fark(fark: float) -> str:
+    return f"{fark * KUR:+,.2f} TL" if KUR else f"{fark:+.2f}$"
+
+
+
 
 def discord_embed(baslik, aciklama, renk, url=None, alanlar=None):
     e = {
@@ -195,9 +222,9 @@ def degisim_bildir(urun, eski, il):
         0x2ECC71 if dustu else 0xE74C3C,
         url=il["link"],
         alanlar=[
-            {"name": "Eski", "value": f"${eski:.2f}", "inline": True},
-            {"name": "Yeni", "value": f"${yeni:.2f}", "inline": True},
-            {"name": "Değişim", "value": f"{fark:+.2f}$ ({yuzde:+.1f}%)", "inline": True},
+            {"name": "Eski", "value": tl(eski), "inline": True},
+            {"name": "Yeni", "value": tl(yeni), "inline": True},
+            {"name": "Değişim", "value": f"{tl_fark(fark)} ({yuzde:+.1f}%)", "inline": True},
         ],
     )
 
@@ -212,6 +239,7 @@ def durum_yukle() -> dict:
 
 
 def kontrol(durum: dict):
+    kur_al()
     for urun in URUNLER:
         try:
             il = en_ucuz(urun)
@@ -234,7 +262,7 @@ def kontrol(durum: dict):
                     il["baslik"],
                     0x3498DB,
                     url=il["link"],
-                    alanlar=[{"name": "En ucuz", "value": f"${il['fiyat']:.2f}", "inline": True}],
+                    alanlar=[{"name": "En ucuz", "value": tl(il["fiyat"]), "inline": True}],
                 )
             elif il["fiyat"] != eski:
                 degisim_bildir(urun, eski, il)
@@ -243,7 +271,7 @@ def kontrol(durum: dict):
             if hedef and il["fiyat"] <= hedef and (eski is None or eski > hedef):
                 discord_embed(
                     f"🎯 HEDEF FİYAT: {anahtar}",
-                    f"{il['baslik']}\n${il['fiyat']:.2f} (hedef: ${hedef:.2f})",
+                    f"{il['baslik']}\n{tl(il['fiyat'])} (hedef: {tl(hedef)})",
                     0xF1C40F,
                     url=il["link"],
                 )
