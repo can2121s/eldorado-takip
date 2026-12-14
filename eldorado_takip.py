@@ -28,7 +28,7 @@ from bs4 import BeautifulSoup
 # Discord: Sunucu Ayarları > Entegrasyonlar > Webhooklar > Yeni Webhook > URL'yi kopyala
 DISCORD_WEBHOOK_URL = os.environ.get("DISCORD_WEBHOOK_URL", "BURAYA_WEBHOOK_URL_YAPISTIR")
 
-KONTROL_ARALIGI_DK = 15
+KONTROL_ARALIGI_DK = 30
 
 # Her unit için:
 #   url      : Eldorado'da o unit'i aratıp/filtreleyip adres çubuğundan kopyaladığın link
@@ -211,15 +211,29 @@ def discord_embed(baslik, aciklama, renk, url=None, alanlar=None):
     r.raise_for_status()
 
 
+# Bir degisim "belirgin" sayilmak icin hem yuzde hem TL esigini gecmeli.
+# Altindakiler gri ve "kucuk degisim" olarak gelir.
+ESIK_YUZDE = 10.0
+ESIK_TL = 1.0
+
+
 def degisim_bildir(urun, eski, il):
     yeni = il["fiyat"]
     fark = yeni - eski
     yuzde = fark / eski * 100 if eski else 0
     dustu = fark < 0
+    fark_tl = abs(fark) * KUR if KUR else abs(fark) * 50
+    belirgin = abs(yuzde) >= ESIK_YUZDE and fark_tl >= ESIK_TL
+    if not belirgin:
+        baslik, renk = "➖ Küçük değişim: ", 0x95A5A6
+    elif dustu:
+        baslik, renk = "📉 Fiyat düştü: ", 0x2ECC71
+    else:
+        baslik, renk = "📈 Fiyat arttı: ", 0xE74C3C
     discord_embed(
-        ("📉 Fiyat düştü: " if dustu else "📈 Fiyat arttı: ") + urun["isim"],
+        baslik + urun["isim"],
         il["baslik"],
-        0x2ECC71 if dustu else 0xE74C3C,
+        renk,
         url=il["link"],
         alanlar=[
             {"name": "Eski", "value": tl(eski), "inline": True},
