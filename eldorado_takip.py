@@ -116,8 +116,14 @@ def ilanlari_ayikla(html: str, taban_url: str) -> list[dict]:
 
 def en_ucuz(urun: dict) -> dict | None:
     html = sayfa_getir(urun["url"])
+    tum = ilanlari_ayikla(html, urun["url"])
+    print(f"[TANI] {urun['isim']}: html={len(html)} karakter, /oi/ link={html.count('/oi/')}, okunan ilan={len(tum)}")
+    if not tum:
+        print("[TANI] sayfa basi:", re.sub(r"\s+", " ", html[:300]))
+    else:
+        print("[TANI] ilk basliklar:", [i["baslik"][:40] for i in tum[:5]])
     uygun = []
-    for il in ilanlari_ayikla(html, urun["url"]):
+    for il in tum:
         b = il["baslik"].lower()
         if not any(k.lower() in b for k in urun["icerir"]):
             continue
