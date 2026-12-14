@@ -402,28 +402,21 @@ def kontrol(durum: dict):
                         ],
                         webhook=RAPOR_WEBHOOK or None,
                     )
-            elif RAPOR_WEBHOOK and durum["_rapor_slot"].get(a) != slot:
-                rf = durum["_rapor_fiyat"].get(a)
-                saat = slot[-5:]
-                if rf is None:
-                    discord_embed(f"🔔 Takip başladı: {a}", il["baslik"], 0x3498DB, url=il["link"],
-                                  alanlar=[{"name": "En ucuz", "value": tl(yeni), "inline": True}],
-                                  webhook=RAPOR_WEBHOOK)
-                else:
-                    fark = yeni - rf
-                    baslik, renk = baslik_renk(fark)
-                    yuzde = fark / rf * 100 if rf else 0
-                    discord_embed(
-                        f"{baslik}{a} ({saat})", il["baslik"], renk, url=il["link"],
-                        alanlar=[
-                            {"name": "Eski", "value": tl(rf), "inline": True},
-                            {"name": "Yeni", "value": tl(yeni), "inline": True},
-                            {"name": "Değişim", "value": f"{tl_fark(fark)} ({yuzde:+.1f}%)", "inline": True},
-                        ],
-                        webhook=RAPOR_WEBHOOK,
-                    )
-                durum["_rapor_slot"][a] = slot
-                durum["_rapor_fiyat"][a] = yeni
+            elif RAPOR_WEBHOOK and degisti:
+                # canli mod: ikinci kanala sadece fiyat degisince, alt alta yeni mesaj (gecmis kaydi)
+                fark = yeni - eski
+                baslik, renk = baslik_renk(fark)
+                yuzde = fark / eski * 100 if eski else 0
+                discord_embed(
+                    baslik + a, il["baslik"], renk, url=il["link"],
+                    alanlar=[
+                        {"name": "Eski", "value": tl(eski), "inline": True},
+                        {"name": "Yeni", "value": tl(yeni), "inline": True},
+                        {"name": "Değişim", "value": f"{tl_fark(fark)} ({yuzde:+.1f}%)", "inline": True},
+                        {"name": "Saat", "value": simdi().strftime("%H:%M"), "inline": True},
+                    ],
+                    webhook=RAPOR_WEBHOOK,
+                )
         except requests.RequestException as e:
             print(f"[HATA] Discord gönderilemedi: {e}")
             continue
