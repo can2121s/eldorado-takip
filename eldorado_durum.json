@@ -2,11 +2,7 @@
   "Final Moon Fang": 0.08,
   "Number One Hero": 0.13,
   "Crimson Lioness": 0.07,
-  "_mesaj": {
-    "Final Moon Fang": "1582133252205051915",
-    "Number One Hero": "1582133260845195497",
-    "Crimson Lioness": "1582133268231233731"
-  },
+  "_mesaj": {},
   "_onceki": {
     "Final Moon Fang": 0.09,
     "Number One Hero": 0.12,
@@ -19,5 +15,5 @@
   },
   "_rapor_fiyat": {},
   "_rapor_slot": {},
-  "_yenilendi_bu_calisma": true
+  "_degisim_ts": {}
 }
