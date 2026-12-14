@@ -79,6 +79,56 @@ PAKET_RE = re.compile(r"(?<![a-z0-9])\d+\s*x(?![a-z])|(?<![a-z0-9])x\s*\d+(?![a-
 
 # ---------------- SAYFA OKUMA ----------------
 
+_TANI_YAPILDI = False
+
+
+def tarayici_tani(url: str):
+    """Ilanlar JS ile yuklendigi icin: sayfanin hangi JSON adreslerini cagirdigini loglar."""
+    global _TANI_YAPILDI
+    if _TANI_YAPILDI:
+        return
+    _TANI_YAPILDI = True
+    import subprocess
+    import sys
+
+    subprocess.run([sys.executable, "-m", "pip", "install", "-q", "playwright"], check=False)
+    subprocess.run([sys.executable, "-m", "playwright", "install", "--with-deps", "chromium"], check=False)
+    try:
+        from playwright.sync_api import sync_playwright
+
+        with sync_playwright() as p:
+            b = p.chromium.launch()
+            pg = b.new_page(user_agent=HEADERS["User-Agent"])
+
+            def on(resp):
+                ct = resp.headers.get("content-type", "")
+                if "json" in ct:
+                    print("[XHR]", resp.status, resp.request.method, resp.url[:300])
+                    if "ffer" in resp.url:
+                        try:
+                            print("[XHR-GOVDE]", resp.text()[:700].replace("\n", " "))
+                        except Exception as e:
+                            print("[XHR-GOVDE] okunamadi", e)
+
+            pg.on("response", on)
+            pg.goto(url, wait_until="networkidle", timeout=60000)
+            print("[SAYFA] tarayicida /oi/ link:", pg.content().count("/oi/"))
+            for sel in ['input[placeholder*="Search for items"]', 'input[type="search"]', 'input[placeholder*="Search"]']:
+                if pg.locator(sel).count():
+                    print("[ARAMA] kutu bulundu:", sel)
+                    pg.locator(sel).first.fill("Fang")
+                    pg.keyboard.press("Enter")
+                    pg.wait_for_timeout(6000)
+                    print("[SAYFA] aramadan sonra /oi/ link:", pg.content().count("/oi/"))
+                    break
+            else:
+                print("[ARAMA] kutu bulunamadi")
+            b.close()
+    except Exception as e:
+        print("[TANI-HATA]", repr(e)[:400])
+
+
+
 
 def sayfa_getir(url: str) -> str:
     if TARAYICI_MODU:
@@ -189,6 +239,8 @@ def kontrol(durum: dict):
             continue
 
         if il is None:
+            if os.environ.get("GITHUB_ACTIONS"):
+                tarayici_tani(urun["url"])
             print(f"[UYARI] {urun['isim']}: eşleşen ilan yok (url / icerir / haric ayarını kontrol et)")
             continue
 
