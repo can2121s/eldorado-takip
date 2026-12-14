@@ -222,15 +222,12 @@ def degisim_bildir(urun, eski, il):
     fark = yeni - eski
     yuzde = fark / eski * 100 if eski else 0
     dustu = fark < 0
-    yeni_tl = yeni * KUR if KUR else None
-    yesil = urun.get("yesil_tl")
-    kirmizi = urun.get("kirmizi_tl")
-    if yeni_tl is not None and yesil is not None and yeni_tl <= yesil:
+    if round(fark, 4) < 0:
         baslik, renk = "📉 Fiyat düştü: ", 0x2ECC71
-    elif yeni_tl is not None and kirmizi is not None and yeni_tl >= kirmizi:
+    elif round(fark, 4) > 0:
         baslik, renk = "📈 Fiyat arttı: ", 0xE74C3C
     else:
-        baslik, renk = "➖ Küçük değişim: ", 0x95A5A6
+        baslik, renk = "➖ Fiyat aynı: ", 0x95A5A6
     discord_embed(
         baslik + urun["isim"],
         il["baslik"],
@@ -279,8 +276,8 @@ def kontrol(durum: dict):
                     url=il["link"],
                     alanlar=[{"name": "En ucuz", "value": tl(il["fiyat"]), "inline": True}],
                 )
-            elif il["fiyat"] != eski:
-                degisim_bildir(urun, eski, il)
+            else:
+                degisim_bildir(urun, eski, il)  # her kontrolde gonderir; renk degisime gore
 
             hedef = urun.get("hedef")
             if hedef and il["fiyat"] <= hedef and (eski is None or eski > hedef):
