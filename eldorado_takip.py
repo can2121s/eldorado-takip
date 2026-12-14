@@ -47,8 +47,8 @@ URUNLER = [
     },
     {
         "isim": "Number One Hero",
-        "yesil_tl": 6.0,
-        "kirmizi_tl": 10.0,
+        "yesil_tl": 3.0,
+        "kirmizi_tl": 5.0,
         "arama": "Number One",
         "icerir": ["number one"],
         "haric": ["bundle", "gear", "skin"],
