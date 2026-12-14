@@ -1,0 +1,30 @@
+name: Tani (webhook kontrol)
+
+on:
+  workflow_dispatch:
+
+jobs:
+  tani:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Webhook'lar hangi kanala yaziyor
+        env:
+          ANA: ${{ secrets.DISCORD_WEBHOOK_URL }}
+          GECMIS: ${{ secrets.DISCORD_WEBHOOK_RAPOR }}
+        run: |
+          python3 - <<'PY'
+          import os, json, urllib.request
+          def get(u):
+              try:
+                  with urllib.request.urlopen(u, timeout=15) as r: return r.status, json.loads(r.read())
+              except urllib.error.HTTPError as e: return e.code, {}
+          for ad in ("ANA", "GECMIS"):
+              u = os.environ.get(ad, "")
+              if not u: print(ad, "yok"); continue
+              s, d = get(u)
+              print(f"{ad}: HTTP {s} webhook={d.get('id')} kanal={d.get('channel_id')} isim={d.get('name')}")
+              for m in ("1582158730437464279", "1582156140287099042"):
+                  print(f"   mesaj {m}: HTTP {get(u + '/messages/' + m)[0]}")
+          print("AYNI MI:", os.environ.get("ANA") == os.environ.get("GECMIS"))
+          PY
