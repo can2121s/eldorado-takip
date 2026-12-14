@@ -336,6 +336,9 @@ def kontrol(durum: dict):
             durum["_onceki"][a] = eski
             durum["_degisim"][a] = simdi().strftime("%H:%M")
             durum["_degisim_ts"][a] = time.time()
+            durum[a] = yeni
+            DURUM_DOSYASI.write_text(json.dumps(durum, ensure_ascii=False, indent=2), encoding="utf-8")
+            repo_kaydet("fiyat degisti")
         onceki = durum["_onceki"].get(a)
         if durum["_baz_slot"].get(a) != slot:
             durum["_baz"][a] = eski if eski is not None else yeni
