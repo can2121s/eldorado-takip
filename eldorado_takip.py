@@ -38,21 +38,21 @@ KONTROL_ARALIGI_DK = 15
 URUNLER = [
     {
         "isim": "Final Moon Fang",
-        "url": "https://www.eldorado.gg/anime-pixel-legends-shop/i/552?searchQuery=Fang",
+        "arama": "Fang",
         "icerir": ["fang"],
         "haric": ["bundle", "gear", "skin"],
         "hedef": None,
     },
     {
         "isim": "Number One Hero",
-        "url": "https://www.eldorado.gg/anime-pixel-legends-shop/i/552?searchQuery=Number%20One",
+        "arama": "Number One",
         "icerir": ["number one"],
         "haric": ["bundle", "gear", "skin"],
         "hedef": None,
     },
     {
         "isim": "Crimson Lioness",
-        "url": "https://www.eldorado.gg/anime-pixel-legends-shop/i/552?searchQuery=Crimson",
+        "arama": "Crimson",
         "icerir": ["crimson"],
         "haric": ["bundle", "gear", "skin"],
         "hedef": None,
@@ -69,6 +69,7 @@ HEADERS = {
         "(KHTML, like Gecko) Chrome/124.0 Safari/537.36"
     ),
     "Accept-Language": "en-US,en;q=0.9",
+    "Accept": "application/json",
 }
 
 FIYAT_RE = re.compile(r"\$\s*([\d.,]+)\s*/\s*unit", re.I)
@@ -77,101 +78,79 @@ FIYAT_RE = re.compile(r"\$\s*([\d.,]+)\s*/\s*unit", re.I)
 SADECE_TEK_UNIT = True
 PAKET_RE = re.compile(r"(?<![a-z0-9])\d+\s*x(?![a-z])|(?<![a-z0-9])x\s*\d+(?![a-z0-9])", re.I)
 
-# ---------------- SAYFA OKUMA ----------------
+# ---------------- ELDORADO API ----------------
 
+API = "https://www.eldorado.gg/api/v1/item-management/offers"
+ILAN_LINK = "https://www.eldorado.gg/anime-pixel-legends-shop/oi/{}"
+MAX_SAYFA = 12
 _TANI_YAPILDI = False
 
 
-def tarayici_tani(url: str):
-    """Ilanlar JS ile yuklendigi icin: sayfanin hangi JSON adreslerini cagirdigini loglar."""
-    global _TANI_YAPILDI
-    if _TANI_YAPILDI:
-        return
-    _TANI_YAPILDI = True
-    import subprocess
-    import sys
-
-    subprocess.run([sys.executable, "-m", "pip", "install", "-q", "playwright"], check=False)
-    subprocess.run([sys.executable, "-m", "playwright", "install", "--with-deps", "chromium"], check=False)
-    try:
-        from playwright.sync_api import sync_playwright
-
-        with sync_playwright() as p:
-            b = p.chromium.launch()
-            pg = b.new_page(user_agent=HEADERS["User-Agent"])
-
-            def on(resp):
-                ct = resp.headers.get("content-type", "")
-                if "json" in ct:
-                    print("[XHR]", resp.status, resp.request.method, resp.url[:300])
-                    if "ffer" in resp.url:
-                        try:
-                            print("[XHR-GOVDE]", resp.text()[:700].replace("\n", " "))
-                        except Exception as e:
-                            print("[XHR-GOVDE] okunamadi", e)
-
-            pg.on("response", on)
-            pg.goto(url, wait_until="networkidle", timeout=60000)
-            print("[SAYFA] tarayicida /oi/ link:", pg.content().count("/oi/"))
-            for sel in ['input[placeholder*="Search for items"]', 'input[type="search"]', 'input[placeholder*="Search"]']:
-                if pg.locator(sel).count():
-                    print("[ARAMA] kutu bulundu:", sel)
-                    pg.locator(sel).first.fill("Fang")
-                    pg.keyboard.press("Enter")
-                    pg.wait_for_timeout(6000)
-                    print("[SAYFA] aramadan sonra /oi/ link:", pg.content().count("/oi/"))
-                    break
-            else:
-                print("[ARAMA] kutu bulunamadi")
-            b.close()
-    except Exception as e:
-        print("[TANI-HATA]", repr(e)[:400])
+def _sayi(v):
+    return float(v) if isinstance(v, (int, float)) and not isinstance(v, bool) else None
 
 
+def fiyat_bul(offer: dict):
+    """Birim fiyati bulur. Once bilinen anahtarlar, sonra 'price' iceren her anahtar."""
+    for anahtar in ("pricePerUnit", "pricePerUnitInUSD", "pricePerUnitInUsd", "price"):
+        v = offer.get(anahtar)
+        if _sayi(v) is not None:
+            return _sayi(v)
+        if isinstance(v, dict):
+            for kk in ("amount", "value"):
+                if _sayi(v.get(kk)) is not None:
+                    return _sayi(v[kk])
+    for k, v in offer.items():
+        if "price" in k.lower():
+            if _sayi(v) is not None:
+                return _sayi(v)
+            if isinstance(v, dict):
+                for kk in ("amount", "value"):
+                    if _sayi(v.get(kk)) is not None:
+                        return _sayi(v[kk])
+    return None
 
 
-def sayfa_getir(url: str) -> str:
-    if TARAYICI_MODU:
-        from playwright.sync_api import sync_playwright
-
-        with sync_playwright() as p:
-            b = p.chromium.launch()
-            pg = b.new_page(user_agent=HEADERS["User-Agent"])
-            pg.goto(url, wait_until="networkidle", timeout=60000)
-            html = pg.content()
-            b.close()
-            return html
-    r = requests.get(url, headers=HEADERS, timeout=25)
-    r.raise_for_status()
-    return r.text
-
-
-def ilanlari_ayikla(html: str, taban_url: str) -> list[dict]:
-    """Sayfadaki tüm ilanları {baslik, fiyat, link} olarak döndürür."""
-    soup = BeautifulSoup(html, "html.parser")
+def ilanlari_getir(arama: str) -> list[dict]:
     ilanlar = []
-    for a in soup.select('a[href*="/oi/"]'):
-        metin = a.get_text(" ", strip=True)
-        m = FIYAT_RE.search(metin)
-        if not m:
-            continue
-        try:
-            fiyat = float(m.group(1).replace(",", ""))
-        except ValueError:
-            continue
-        baslik = metin[: m.start()].strip()
-        ilanlar.append({"baslik": baslik, "fiyat": fiyat, "link": urljoin(taban_url, a["href"])})
+    toplam = MAX_SAYFA
+    sayfa = 1
+    while sayfa <= min(toplam, MAX_SAYFA):
+        r = requests.get(
+            API,
+            params={
+                "gameId": 552,
+                "category": "CustomItem",
+                "searchQuery": arama,
+                "pageIndex": sayfa,
+                "pageSize": 24,
+                "includeDeliveryMedians": "true",
+            },
+            headers=HEADERS,
+            timeout=25,
+        )
+        r.raise_for_status()
+        veri = r.json()
+        toplam = veri.get("totalPages", 1)
+        for res in veri.get("results", []):
+            o = res.get("offer", res)
+            global _TANI_YAPILDI
+            if not _TANI_YAPILDI:
+                _TANI_YAPILDI = True
+                print("[TANI] offer anahtarlari:", sorted(o.keys()))
+                print("[TANI] fiyat adaylari:", {k: o[k] for k in o if "price" in k.lower()})
+            fiyat = fiyat_bul(o)
+            oid = o.get("id") or res.get("id")
+            if fiyat is None or not oid:
+                continue
+            ilanlar.append({"baslik": o.get("offerTitle", ""), "fiyat": fiyat, "link": ILAN_LINK.format(oid)})
+        sayfa += 1
     return ilanlar
 
 
 def en_ucuz(urun: dict) -> dict | None:
-    html = sayfa_getir(urun["url"])
-    tum = ilanlari_ayikla(html, urun["url"])
-    print(f"[TANI] {urun['isim']}: html={len(html)} karakter, /oi/ link={html.count('/oi/')}, okunan ilan={len(tum)}")
-    if not tum:
-        print("[TANI] sayfa basi:", re.sub(r"\s+", " ", html[:300]))
-    else:
-        print("[TANI] ilk basliklar:", [i["baslik"][:40] for i in tum[:5]])
+    tum = ilanlari_getir(urun["arama"])
+    print(f"[TANI] {urun['isim']}: API'den {len(tum)} ilan okundu")
     uygun = []
     for il in tum:
         b = il["baslik"].lower()
@@ -182,7 +161,9 @@ def en_ucuz(urun: dict) -> dict | None:
         if SADECE_TEK_UNIT and PAKET_RE.search(il["baslik"]):
             continue
         uygun.append(il)
-    return min(uygun, key=lambda x: x["fiyat"]) if uygun else None
+    uygun.sort(key=lambda x: x["fiyat"])
+    print(f"[TANI] {urun['isim']}: {len(uygun)} uygun ilan, en ucuz 3:", [(i['baslik'][:30], i['fiyat']) for i in uygun[:3]])
+    return uygun[0] if uygun else None
 
 
 # ---------------- DISCORD ----------------
@@ -239,8 +220,6 @@ def kontrol(durum: dict):
             continue
 
         if il is None:
-            if os.environ.get("GITHUB_ACTIONS"):
-                tarayici_tani(urun["url"])
             print(f"[UYARI] {urun['isim']}: eşleşen ilan yok (url / icerir / haric ayarını kontrol et)")
             continue
 
