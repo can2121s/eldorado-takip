@@ -15,6 +15,7 @@ En ucuz fiyat değişince (veya hedef fiyatın altına inince) Discord'a yazar.
 import json
 import os
 import re
+import subprocess
 import time
 from datetime import datetime, timezone
 from pathlib import Path
@@ -277,6 +278,25 @@ def slot_adi():
 CANLI = int(os.environ.get("CANLI_DK", "0") or 0) > 0
 
 
+def repo_kaydet(mesaj="durum"):
+    """Bulutta (GitHub Actions) durum dosyasini hemen repoya yazar; mesaj id'leri kaybolmasin."""
+    if not os.environ.get("GITHUB_ACTIONS"):
+        return
+    try:
+        k = ["git", "-c", "user.name=bot", "-c", "user.email=bot@users.noreply.github.com"]
+        subprocess.run(["git", "add", str(DURUM_DOSYASI)], check=False, timeout=30)
+        if subprocess.run(["git", "diff", "--cached", "--quiet"], timeout=30).returncode == 0:
+            return
+        subprocess.run(k + ["commit", "-q", "-m", mesaj], check=False, timeout=30)
+        for _ in range(4):
+            r1 = subprocess.run(k + ["pull", "-q", "--rebase", "-X", "theirs", "origin", "main"], timeout=60)
+            if r1.returncode == 0 and subprocess.run(["git", "push", "-q"], timeout=60).returncode == 0:
+                return
+            time.sleep(3)
+    except Exception as e:
+        print("[UYARI] repo_kaydet:", repr(e)[:120])
+
+
 def kontrol(durum: dict):
     kur_al()
     for k in ("_mesaj", "_onceki", "_degisim", "_degisim_ts", "_baz", "_baz_slot", "_rapor_fiyat", "_rapor_slot"):
@@ -338,10 +358,15 @@ def kontrol(durum: dict):
             if CANLI:
                 alanlar.append({"name": "Son değişim", "value": durum["_degisim"].get(a, "-"), "inline": True})
                 alanlar.append({"name": "Son kontrol", "value": simdi().strftime("%H:%M"), "inline": True})
+                once_id = durum["_mesaj"].get(a)
                 durum["_mesaj"][a] = discord_embed(
                     baslik + a, il["baslik"], renk, url=il["link"], alanlar=alanlar,
-                    mesaj_id=durum["_mesaj"].get(a),
+                    mesaj_id=once_id,
                 )
+                if durum["_mesaj"][a] != once_id:
+                    # yeni mesaj acildi: id'yi hemen kaydet ki sonraki calismalar yeni mesaj atmasin
+                    DURUM_DOSYASI.write_text(json.dumps(durum, ensure_ascii=False, indent=2), encoding="utf-8")
+                    repo_kaydet("canli mesaj id")
 
             # 2) Hedef uyarisi (yeni mesaj + etiket, telefona bildirim duser)
             hedef_tl = urun.get("hedef_tl")
