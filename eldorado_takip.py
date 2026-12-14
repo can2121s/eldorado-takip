@@ -18,6 +18,7 @@ import re
 import time
 from datetime import datetime, timezone
 from pathlib import Path
+from zoneinfo import ZoneInfo
 from urllib.parse import urljoin
 
 import requests
@@ -28,6 +29,7 @@ from bs4 import BeautifulSoup
 # Discord: Sunucu Ayarları > Entegrasyonlar > Webhooklar > Yeni Webhook > URL'yi kopyala
 DISCORD_WEBHOOK_URL = os.environ.get("DISCORD_WEBHOOK_URL", "BURAYA_WEBHOOK_URL_YAPISTIR")
 
+RAPOR_WEBHOOK = os.environ.get("DISCORD_WEBHOOK_RAPOR", "").strip()
 KONTROL_ARALIGI_DK = 30
 
 # Her unit için:
@@ -205,7 +207,7 @@ def tl_fark(fark: float) -> str:
 
 
 
-def discord_embed(baslik, aciklama, renk, url=None, alanlar=None, icerik=None):
+def embed_yap(baslik, aciklama, renk, url=None, alanlar=None):
     e = {
         "title": baslik,
         "description": aciklama,
@@ -216,36 +218,38 @@ def discord_embed(baslik, aciklama, renk, url=None, alanlar=None, icerik=None):
         e["url"] = url
     if alanlar:
         e["fields"] = alanlar
-    govde = {"embeds": [e]}
+    return e
+
+
+def webhook_gonder(webhook, embed, icerik=None, mesaj_id=None):
+    """Mesaj_id varsa o mesaji gunceller, yoksa yeni mesaj atar. Mesaj id'sini dondurur."""
+    govde = {"embeds": [embed]}
     if icerik:
         govde["content"] = icerik
         govde["allowed_mentions"] = {"parse": ["users", "everyone"]}
-    r = requests.post(DISCORD_WEBHOOK_URL, json=govde, timeout=20)
+    if mesaj_id:
+        r = requests.patch(f"{webhook}/messages/{mesaj_id}", json=govde, timeout=20)
+        if r.status_code != 404:
+            r.raise_for_status()
+            return mesaj_id
+    r = requests.post(webhook, params={"wait": "true"}, json=govde, timeout=20)
     r.raise_for_status()
+    try:
+        return r.json().get("id")
+    except ValueError:
+        return None
 
 
-def degisim_bildir(urun, eski, il):
-    yeni = il["fiyat"]
-    fark = yeni - eski
-    yuzde = fark / eski * 100 if eski else 0
-    dustu = fark < 0
+def discord_embed(baslik, aciklama, renk, url=None, alanlar=None, icerik=None, webhook=None, mesaj_id=None):
+    return webhook_gonder(webhook or DISCORD_WEBHOOK_URL, embed_yap(baslik, aciklama, renk, url, alanlar), icerik, mesaj_id)
+
+
+def baslik_renk(fark):
     if round(fark, 4) < 0:
-        baslik, renk = "📉 Fiyat düştü: ", 0x2ECC71
-    elif round(fark, 4) > 0:
-        baslik, renk = "📈 Fiyat arttı: ", 0xE74C3C
-    else:
-        baslik, renk = "➖ Fiyat aynı: ", 0x95A5A6
-    discord_embed(
-        baslik + urun["isim"],
-        il["baslik"],
-        renk,
-        url=il["link"],
-        alanlar=[
-            {"name": "Eski", "value": tl(eski), "inline": True},
-            {"name": "Yeni", "value": tl(yeni), "inline": True},
-            {"name": "Değişim", "value": f"{tl_fark(fark)} ({yuzde:+.1f}%)", "inline": True},
-        ],
-    )
+        return "📉 Fiyat düştü: ", 0x2ECC71
+    if round(fark, 4) > 0:
+        return "📈 Fiyat arttı: ", 0xE74C3C
+    return "➖ Fiyat aynı: ", 0x95A5A6
 
 
 # ---------------- ANA DÖNGÜ ----------------
@@ -257,54 +261,101 @@ def durum_yukle() -> dict:
     return {}
 
 
-def kontrol(durum: dict, sadece_degisim: bool = False):
+def simdi():
+    return datetime.now(ZoneInfo("Europe/Istanbul"))
+
+
+def slot_adi():
+    n = simdi()
+    return n.strftime("%Y-%m-%d %H:") + ("00" if n.minute < 30 else "30")
+
+
+def kontrol(durum: dict):
     kur_al()
+    for k in ("_mesaj", "_onceki", "_degisim", "_rapor_fiyat", "_rapor_slot"):
+        durum.setdefault(k, {})
+    slot = slot_adi()
     for urun in URUNLER:
         try:
             il = en_ucuz(urun)
         except requests.RequestException as e:
-            print(f"[HATA] {urun['isim']}: {e}  (403 ise TARAYICI_MODU=True dene)")
+            print(f"[HATA] {urun['isim']}: {e}")
             continue
-
         if il is None:
-            print(f"[UYARI] {urun['isim']}: eşleşen ilan yok (url / icerir / haric ayarını kontrol et)")
+            print(f"[UYARI] {urun['isim']}: eşleşen ilan yok")
             continue
 
-        anahtar = urun["isim"]
-        eski = durum.get(anahtar)
-        print(f"[{datetime.now():%H:%M:%S}] {anahtar}: ${il['fiyat']:.2f} (önceki: {eski}) - {il['baslik']}")
+        a = urun["isim"]
+        eski = durum.get(a)
+        yeni = il["fiyat"]
+        print(f"[{simdi():%H:%M:%S}] {a}: ${yeni:.2f} (önceki: {eski}) - {il['baslik']}")
+        degisti = eski is not None and round(yeni - eski, 4) != 0
+        if degisti:
+            durum["_onceki"][a] = eski
+            durum["_degisim"][a] = simdi().strftime("%H:%M")
+        onceki = durum["_onceki"].get(a)
 
         try:
-            if eski is None:
-                discord_embed(
-                    f"🔔 Takip başladı: {anahtar}",
-                    il["baslik"],
-                    0x3498DB,
-                    url=il["link"],
-                    alanlar=[{"name": "En ucuz", "value": tl(il["fiyat"]), "inline": True}],
-                )
+            # 1) Canli kanal: tek mesaj, her kontrolde guncellenir
+            if onceki is None:
+                baslik, renk = "🔔 Güncel: ", 0x3498DB
+                alanlar = [{"name": "Güncel fiyat", "value": tl(yeni), "inline": True}]
             else:
-                degisti = round(il["fiyat"] - eski, 4) != 0
-                if degisti or not sadece_degisim:
-                    degisim_bildir(urun, eski, il)  # renk degisime gore
+                fark = yeni - onceki
+                baslik, renk = baslik_renk(fark)
+                yuzde = fark / onceki * 100 if onceki else 0
+                alanlar = [
+                    {"name": "Önceki", "value": tl(onceki), "inline": True},
+                    {"name": "Güncel", "value": tl(yeni), "inline": True},
+                    {"name": "Değişim", "value": f"{tl_fark(fark)} ({yuzde:+.1f}%)", "inline": True},
+                ]
+            alanlar.append({"name": "Son değişim", "value": durum["_degisim"].get(a, "-"), "inline": True})
+            alanlar.append({"name": "Son kontrol", "value": simdi().strftime("%H:%M"), "inline": True})
+            durum["_mesaj"][a] = discord_embed(
+                baslik + a, il["baslik"], renk, url=il["link"], alanlar=alanlar,
+                mesaj_id=durum["_mesaj"].get(a),
+            )
 
+            # 2) Hedef uyarisi (yeni mesaj + etiket, telefona bildirim duser)
             hedef_tl = urun.get("hedef_tl")
-            fiyat_tl = il["fiyat"] * KUR
-            if hedef_tl and fiyat_tl <= hedef_tl and (not sadece_degisim or eski is None or round(il["fiyat"] - eski, 4) != 0):
+            if hedef_tl and yeni * KUR <= hedef_tl and (degisti or eski is None):
                 kid = os.environ.get("DISCORD_KULLANICI_ID", "").strip()
                 etiket = f"<@{kid}>" if kid else "@everyone"
                 discord_embed(
-                    f"🎯 HEDEF FİYAT: {anahtar}",
-                    f"{il['baslik']}\nŞu an {tl(il['fiyat'])} (hedef: {hedef_tl:.2f} TL ve altı)",
-                    0xF1C40F,
-                    url=il["link"],
-                    icerik=f"{etiket} 🎯 {anahtar} hedefe düştü! Linke bas, satın al.",
+                    f"🎯 HEDEF FİYAT: {a}",
+                    f"{il['baslik']}\nŞu an {tl(yeni)} (hedef: {hedef_tl:.2f} TL ve altı)",
+                    0xF1C40F, url=il["link"],
+                    icerik=f"{etiket} 🎯 {a} hedefe düştü! Linke bas, satın al.",
                 )
+
+            # 3) Rapor kanali: her :00 ve :30'da yeni mesaj
+            if RAPOR_WEBHOOK and durum["_rapor_slot"].get(a) != slot:
+                rf = durum["_rapor_fiyat"].get(a)
+                saat = slot[-5:]
+                if rf is None:
+                    discord_embed(f"🔔 Takip başladı: {a}", il["baslik"], 0x3498DB, url=il["link"],
+                                  alanlar=[{"name": "En ucuz", "value": tl(yeni), "inline": True}],
+                                  webhook=RAPOR_WEBHOOK)
+                else:
+                    fark = yeni - rf
+                    baslik, renk = baslik_renk(fark)
+                    yuzde = fark / rf * 100 if rf else 0
+                    discord_embed(
+                        f"{baslik}{a} ({saat})", il["baslik"], renk, url=il["link"],
+                        alanlar=[
+                            {"name": "Eski", "value": tl(rf), "inline": True},
+                            {"name": "Yeni", "value": tl(yeni), "inline": True},
+                            {"name": "Değişim", "value": f"{tl_fark(fark)} ({yuzde:+.1f}%)", "inline": True},
+                        ],
+                        webhook=RAPOR_WEBHOOK,
+                    )
+                durum["_rapor_slot"][a] = slot
+                durum["_rapor_fiyat"][a] = yeni
         except requests.RequestException as e:
             print(f"[HATA] Discord gönderilemedi: {e}")
             continue
 
-        durum[anahtar] = il["fiyat"]
+        durum[a] = yeni
         DURUM_DOSYASI.write_text(json.dumps(durum, ensure_ascii=False, indent=2), encoding="utf-8")
 
 
@@ -319,7 +370,7 @@ def main():
             bitis = time.time() + canli_dk * 60
             aralik = int(os.environ.get("KONTROL_SN", "120") or 120)
             while True:
-                kontrol(durum, sadece_degisim=True)
+                kontrol(durum)
                 if time.time() + aralik >= bitis:
                     break
                 time.sleep(aralik)
