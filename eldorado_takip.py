@@ -38,21 +38,21 @@ KONTROL_ARALIGI_DK = 15
 URUNLER = [
     {
         "isim": "Final Moon Fang",
-        "url": "https://www.eldorado.gg/anime-pixel-legends-shop/i/552",  # <- filtreli linkle değiştir
+        "url": "https://www.eldorado.gg/anime-pixel-legends-shop/i/552?searchQuery=Fang",
         "icerir": ["fang"],
         "haric": ["bundle", "gear", "skin"],
         "hedef": None,
     },
     {
         "isim": "Number One Hero",
-        "url": "https://www.eldorado.gg/anime-pixel-legends-shop/i/552",  # <- filtreli linkle değiştir
+        "url": "https://www.eldorado.gg/anime-pixel-legends-shop/i/552?searchQuery=Number%20One",
         "icerir": ["number one"],
         "haric": ["bundle", "gear", "skin"],
         "hedef": None,
     },
     {
         "isim": "Crimson Lioness",
-        "url": "https://www.eldorado.gg/anime-pixel-legends-shop/i/552",  # <- filtreli linkle değiştir
+        "url": "https://www.eldorado.gg/anime-pixel-legends-shop/i/552?searchQuery=Crimson",
         "icerir": ["crimson"],
         "haric": ["bundle", "gear", "skin"],
         "hedef": None,
