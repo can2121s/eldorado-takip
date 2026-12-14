@@ -179,6 +179,8 @@ def en_ucuz(urun: dict) -> dict | None:
 
 # ---------------- DISCORD ----------------
 
+# Eldorado TL fiyatini piyasa kurundan ~%3 pahali gosteriyor (6.66 yerine 6.86)
+KUR_CARPAN = float(os.environ.get("KUR_CARPAN", "1.03"))
 KUR = None  # 1 USD = ? TRY (her calistirmada canli cekilir)
 
 
@@ -189,8 +191,8 @@ def kur_al():
         ("https://api.frankfurter.app/latest?from=USD&to=TRY", lambda d: d["rates"]["TRY"]),
     ):
         try:
-            KUR = float(yol(requests.get(url, timeout=15).json()))
-            print(f"[KUR] 1 USD = {KUR:.2f} TL")
+            KUR = float(yol(requests.get(url, timeout=15).json())) * KUR_CARPAN
+            print(f"[KUR] 1 USD = {KUR:.2f} TL (carpan {KUR_CARPAN})")
             return
         except Exception as e:
             print("[KUR] alinamadi:", repr(e)[:120])
