@@ -88,7 +88,7 @@ FIYAT_RE = re.compile(r"\$\s*([\d.,]+)\s*/\s*unit", re.I)
 
 # True: "6X", "X6", "3x" gibi paket/çoklu ilanları atlar, sadece tek unit satanlara bakar
 SADECE_TEK_UNIT = True
-PAKET_RE = re.compile(r"(?<![a-z0-9])\d+\s*x(?![a-z])|(?<![a-z0-9])x\s*\d+(?![a-z0-9])", re.I)
+PAKET_RE = re.compile(r"(?<![a-z0-9])(?:[2-9]|\d{2,})\s*x(?![a-z])|(?<![a-z0-9])x\s*(?:[2-9]|\d{2,})(?![a-z0-9])", re.I)  # 2x ve ustu paket; 1x tek unit sayilir
 
 # ---------------- ELDORADO API ----------------
 
