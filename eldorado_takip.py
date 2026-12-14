@@ -274,11 +274,21 @@ def slot_adi():
     return n.strftime("%Y-%m-%d %H:") + ("00" if n.minute < 30 else "30")
 
 
+CANLI = int(os.environ.get("CANLI_DK", "0") or 0) > 0
+
+
 def kontrol(durum: dict):
     kur_al()
     for k in ("_mesaj", "_onceki", "_degisim", "_degisim_ts", "_rapor_fiyat", "_rapor_slot"):
         durum.setdefault(k, {})
     slot = slot_adi()
+    if not CANLI and durum["_mesaj"]:
+        for mid in list(durum["_mesaj"].values()):
+            try:
+                requests.delete(f"{DISCORD_WEBHOOK_URL}/messages/{mid}", timeout=20)
+            except requests.RequestException:
+                pass
+        durum["_mesaj"] = {}
     if os.environ.get("MESAJLARI_YENILE") == "1" and not durum.get("_yenilendi_bu_calisma"):
         for mid in list(durum["_mesaj"].values()):
             try:
@@ -310,7 +320,9 @@ def kontrol(durum: dict):
 
         try:
             # 1) Canli kanal: tek mesaj, her kontrolde guncellenir
-            if onceki is None:
+            if not CANLI:
+                pass
+            elif onceki is None:
                 baslik, renk = "🔔 Güncel: ", 0x3498DB
                 alanlar = [{"name": "Güncel fiyat", "value": tl(yeni), "inline": True}]
             else:
@@ -326,12 +338,13 @@ def kontrol(durum: dict):
                     {"name": "Güncel fiyat", "value": tl(yeni), "inline": True},
                     {"name": "Son değişimin farkı", "value": f"{tl_fark(fark)} ({yuzde:+.1f}%)", "inline": True},
                 ]
-            alanlar.append({"name": "Son değişim", "value": durum["_degisim"].get(a, "-"), "inline": True})
-            alanlar.append({"name": "Son kontrol", "value": simdi().strftime("%H:%M"), "inline": True})
-            durum["_mesaj"][a] = discord_embed(
-                baslik + a, il["baslik"], renk, url=il["link"], alanlar=alanlar,
-                mesaj_id=durum["_mesaj"].get(a),
-            )
+            if CANLI:
+                alanlar.append({"name": "Son değişim", "value": durum["_degisim"].get(a, "-"), "inline": True})
+                alanlar.append({"name": "Son kontrol", "value": simdi().strftime("%H:%M"), "inline": True})
+                durum["_mesaj"][a] = discord_embed(
+                    baslik + a, il["baslik"], renk, url=il["link"], alanlar=alanlar,
+                    mesaj_id=durum["_mesaj"].get(a),
+                )
 
             # 2) Hedef uyarisi (yeni mesaj + etiket, telefona bildirim duser)
             hedef_tl = urun.get("hedef_tl")
@@ -345,8 +358,26 @@ def kontrol(durum: dict):
                     icerik=f"{etiket} 🎯 {a} hedefe düştü! Linke bas, satın al.",
                 )
 
-            # 3) Rapor kanali: her :00 ve :30'da yeni mesaj
-            if RAPOR_WEBHOOK and durum["_rapor_slot"].get(a) != slot:
+            # 3) Rapor: normal modda her kontrolde (eskisi gibi) yeni mesaj, canli modda :00/:30'da rapor kanalina
+            if not CANLI:
+                if eski is None:
+                    discord_embed(f"🔔 Takip başladı: {a}", il["baslik"], 0x3498DB, url=il["link"],
+                                  alanlar=[{"name": "En ucuz", "value": tl(yeni), "inline": True}],
+                                  webhook=RAPOR_WEBHOOK or None)
+                else:
+                    fark = yeni - eski
+                    baslik, renk = baslik_renk(fark)
+                    yuzde = fark / eski * 100 if eski else 0
+                    discord_embed(
+                        baslik + a, il["baslik"], renk, url=il["link"],
+                        alanlar=[
+                            {"name": "Eski", "value": tl(eski), "inline": True},
+                            {"name": "Yeni", "value": tl(yeni), "inline": True},
+                            {"name": "Değişim", "value": f"{tl_fark(fark)} ({yuzde:+.1f}%)", "inline": True},
+                        ],
+                        webhook=RAPOR_WEBHOOK or None,
+                    )
+            elif RAPOR_WEBHOOK and durum["_rapor_slot"].get(a) != slot:
                 rf = durum["_rapor_fiyat"].get(a)
                 saat = slot[-5:]
                 if rf is None:

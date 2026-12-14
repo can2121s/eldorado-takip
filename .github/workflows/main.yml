@@ -20,7 +20,7 @@ concurrency:
 jobs:
   kontrol:
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
 
@@ -37,7 +37,7 @@ jobs:
           DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
           DISCORD_KULLANICI_ID: ${{ secrets.DISCORD_KULLANICI_ID }}
           DISCORD_WEBHOOK_RAPOR: ${{ secrets.DISCORD_WEBHOOK_RAPOR }}
-          CANLI_DK: "34"
+          CANLI_DK: "0"
           MESAJLARI_YENILE: ${{ inputs.yenile }}
           KONTROL_SN: "120"
 
