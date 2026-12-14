@@ -279,6 +279,14 @@ def kontrol(durum: dict):
     for k in ("_mesaj", "_onceki", "_degisim", "_rapor_fiyat", "_rapor_slot"):
         durum.setdefault(k, {})
     slot = slot_adi()
+    if os.environ.get("MESAJLARI_YENILE") == "1" and not durum.get("_yenilendi_bu_calisma"):
+        for mid in list(durum["_mesaj"].values()):
+            try:
+                requests.delete(f"{DISCORD_WEBHOOK_URL}/messages/{mid}", timeout=20)
+            except requests.RequestException:
+                pass
+        durum["_mesaj"] = {}
+        durum["_yenilendi_bu_calisma"] = True
     for urun in URUNLER:
         try:
             il = en_ucuz(urun)
@@ -367,6 +375,7 @@ def main():
     if "BURAYA" in DISCORD_WEBHOOK_URL:
         raise SystemExit("Önce DISCORD_WEBHOOK_URL ayarını doldur.")
     durum = durum_yukle()
+    durum.pop("_yenilendi_bu_calisma", None)
     if os.environ.get("GITHUB_ACTIONS"):
         canli_dk = int(os.environ.get("CANLI_DK", "0") or 0)
         if canli_dk > 0:
