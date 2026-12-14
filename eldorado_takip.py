@@ -322,16 +322,19 @@ def kontrol(durum: dict):
             durum["_baz_slot"][a] = slot
 
         try:
-            # 1) Canli kanal: renk, yarim saat basindaki fiyata gore (artti=kirmizi, sabit=gri, dustu=yesil)
-            baz = durum["_baz"].get(a, yeni)
-            fark = yeni - baz
-            baslik, renk = baslik_renk(fark)
-            yuzde = fark / baz * 100 if baz else 0
-            alanlar = [
-                {"name": f"{slot[-5:]} fiyatı", "value": tl(baz), "inline": True},
-                {"name": "Güncel fiyat", "value": tl(yeni), "inline": True},
-                {"name": "Değişim", "value": f"{tl_fark(fark)} ({yuzde:+.1f}%)", "inline": True},
-            ]
+            # 1) Canli kanal: renk, en son fiyat degisimine gore (artti=kirmizi, dustu=yesil, hic degismediyse gri)
+            if onceki is None:
+                baslik, renk = "➖ Güncel: ", 0x95A5A6
+                alanlar = [{"name": "Güncel fiyat", "value": tl(yeni), "inline": True}]
+            else:
+                fark = yeni - onceki
+                baslik, renk = baslik_renk(fark)
+                yuzde = fark / onceki * 100 if onceki else 0
+                alanlar = [
+                    {"name": "Önceki", "value": tl(onceki), "inline": True},
+                    {"name": "Güncel", "value": tl(yeni), "inline": True},
+                    {"name": "Değişim", "value": f"{tl_fark(fark)} ({yuzde:+.1f}%)", "inline": True},
+                ]
             if CANLI:
                 alanlar.append({"name": "Son değişim", "value": durum["_degisim"].get(a, "-"), "inline": True})
                 alanlar.append({"name": "Son kontrol", "value": simdi().strftime("%H:%M"), "inline": True})
